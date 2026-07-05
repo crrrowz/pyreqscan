@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+import requests
+
 from pyreqscan.config import MAX_CONCURRENT_REQUESTS, PYPI_API_URL, PYPI_TIMEOUT
 
 
@@ -64,8 +66,6 @@ def resolve_package_version(
     Returns:
         PackageVersion with the resolved version info.
     """
-    import requests
-
     url = PYPI_API_URL.format(package=package_name)
 
     try:

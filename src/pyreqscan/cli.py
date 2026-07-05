@@ -3,7 +3,10 @@ Command-line interface for pyreqscan.
 """
 
 import argparse
+import json
+import subprocess
 import sys
+import venv
 from pathlib import Path
 from typing import List, Optional
 
@@ -18,22 +21,62 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
         prog="pyreqscan",
-        description="Scan Python projects for imports and auto-generate requirements.txt.",
-        epilog="Examples:\n"
-               "  pyreqscan                       # Scan current directory\n"
-               "  pyreqscan ./my-project           # Scan specific directory\n"
-               "  pyreqscan -o reqs.txt            # Custom output file\n"
-               "  pyreqscan --pin exact             # Pin exact versions (==)\n"
-               "  pyreqscan --no-version            # Skip version resolution\n"
-               "  pyreqscan --dry-run               # Preview without writing\n",
+        description=(
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "  📦 PyReqScan — Smart Python Requirements Generator\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "\n"
+            "  Scans Python projects for import statements and\n"
+            "  auto-generates requirements.txt with latest PyPI versions.\n"
+            "\n"
+            "  Features:\n"
+            "    • AST-based import scanning (no regex)\n"
+            "    • Dynamic stdlib detection (sys.stdlib_module_names)\n"
+            "    • Concurrent PyPI version resolution\n"
+            "    • 100+ import→PyPI name mappings (cv2→opencv-python)\n"
+            "    • Cross-platform venv creation\n"
+        ),
+        epilog=(
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "  Examples:\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "\n"
+            "  pyreqscan .                         Scan current directory\n"
+            "  pyreqscan ./my-project              Scan specific project\n"
+            "  pyreqscan . -o reqs.txt             Custom output file\n"
+            "  pyreqscan . --pin compatible        Pin with ~= operator\n"
+            "  pyreqscan . --no-version            Offline mode (no PyPI)\n"
+            "  pyreqscan . --dry-run               Preview without writing\n"
+            "  pyreqscan . --install               Generate + pip install\n"
+            "  pyreqscan . --init-env              Create .venv + install\n"
+            "  pyreqscan . --init-env --install    Full setup in one command\n"
+            "\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "  One-Command Auto Setup (venv + install + activate):\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "\n"
+            "  Windows PowerShell:   .\\scripts\\setup-env.ps1\n"
+            "  macOS / Linux:        source scripts/setup-env.sh\n"
+            "\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "  Manual Activation (after --init-env):\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "\n"
+            "  Windows PowerShell:   .\\.venv\\Scripts\\Activate.ps1\n"
+            "  Windows CMD:          .\\.venv\\Scripts\\activate.bat\n"
+            "  Windows Git Bash:     source .venv/Scripts/activate\n"
+            "  macOS / Linux:        source .venv/bin/activate\n"
+            "\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
     parser.add_argument(
         "directory",
         nargs="?",
-        default=".",
-        help="Directory to scan (default: current directory)",
+        default=None,
+        help="Directory to scan (required)",
     )
 
     parser.add_argument(
@@ -52,8 +95,8 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--pin",
         choices=["exact", "compatible", "minimum", "none"],
-        default="compatible",
-        help="Version pinning style (default: compatible ~=)",
+        default="exact",
+        help="Version pinning style (default: exact ==)",
     )
 
     parser.add_argument(
@@ -98,7 +141,157 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         help="Show detailed scanning information",
     )
 
-    return parser.parse_args(args)
+    parser.add_argument(
+        "--install",
+        action="store_true",
+        help="Auto-install packages after generating requirements.txt",
+    )
+
+    parser.add_argument(
+        "--init-env",
+        action="store_true",
+        help="Create a .venv virtual environment in the target directory",
+    )
+
+    parser.add_argument(
+        "--env-path",
+        default=".venv",
+        metavar="PATH",
+        help="Virtual environment directory name (default: .venv)",
+    )
+
+    parsed = parser.parse_args(args)
+
+    # Show help if no directory provided (bare `pyreqscan`)
+    if parsed.directory is None:
+        parser.print_help(sys.stderr)
+        sys.exit(0)
+
+    return parsed
+
+
+def _get_venv_python(env_dir: Path) -> Path:
+    """Get the Python executable path inside a venv (cross-platform)."""
+    if sys.platform == "win32":
+        return env_dir / "Scripts" / "python.exe"
+    return env_dir / "bin" / "python"
+
+
+def _get_venv_pip(env_dir: Path) -> Path:
+    """Get the pip executable path inside a venv (cross-platform)."""
+    if sys.platform == "win32":
+        return env_dir / "Scripts" / "pip.exe"
+    return env_dir / "bin" / "pip"
+
+
+def _get_activation_command(env_dir: Path) -> str:
+    """Get the activation command for the current platform."""
+    if sys.platform == "win32":
+        return f".\\{env_dir.name}\\Scripts\\Activate.ps1"
+    return f"source {env_dir.name}/bin/activate"
+
+
+def _setup_vscode_env(project_root: Path, env_name: str, printer: ColorPrinter) -> None:
+    """Create .vscode/settings.json to auto-activate in VS Code."""
+    vscode_dir = project_root / ".vscode"
+    vscode_dir.mkdir(exist_ok=True)
+    
+    settings_file = vscode_dir / "settings.json"
+    settings = {}
+    
+    if settings_file.exists():
+        try:
+            settings = json.loads(settings_file.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+            
+    # Set the Python interpreter path based on OS
+    if sys.platform == "win32":
+        python_path = f"${{workspaceFolder}}/{env_name}/Scripts/python.exe"
+    else:
+        python_path = f"${{workspaceFolder}}/{env_name}/bin/python"
+        
+    settings["python.defaultInterpreterPath"] = python_path
+    settings["python.terminal.activateEnvironment"] = True
+    
+    settings_file.write_text(json.dumps(settings, indent=4), encoding="utf-8")
+    print(
+        f"  {printer.success('✓')} Configured VS Code auto-activation (.vscode/settings.json)",
+        file=sys.stderr,
+    )
+
+
+def _create_venv(env_dir: Path, printer: ColorPrinter) -> bool:
+    """
+    Create a virtual environment.
+
+    Args:
+        env_dir: Path to create the venv in.
+        printer: ColorPrinter for output.
+
+    Returns:
+        True if successful, False otherwise.
+    """
+    if env_dir.exists():
+        python_path = _get_venv_python(env_dir)
+        if python_path.exists():
+            print(
+                f"  {printer.info('ℹ')} Virtual environment already exists at "
+                f"{printer.filepath(str(env_dir))}",
+                file=sys.stderr,
+            )
+            
+            # Setup VS Code auto-activation even if it exists
+            _setup_vscode_env(env_dir.parent, env_dir.name, printer)
+            
+            # Show activation command
+            activate_cmd = _get_activation_command(env_dir)
+            print(
+                f"\n  {printer.header('To activate:')}\n"
+                f"    {printer.info(activate_cmd)}\n",
+                file=sys.stderr,
+            )
+            return True
+
+    print(
+        f"  Creating virtual environment at {printer.filepath(str(env_dir))}...",
+        file=sys.stderr,
+    )
+
+    try:
+        venv.create(str(env_dir), with_pip=True, clear=False)
+
+        python_path = _get_venv_python(env_dir)
+        if python_path.exists():
+            print(
+                f"  {printer.success('✓')} Virtual environment created successfully!",
+                file=sys.stderr,
+            )
+            
+            # Setup VS Code auto-activation
+            _setup_vscode_env(env_dir.parent, env_dir.name, printer)
+
+            # Show activation command
+            activate_cmd = _get_activation_command(env_dir)
+            print(
+                f"\n  {printer.header('To activate:')}\n"
+                f"    {printer.info(activate_cmd)}\n",
+                file=sys.stderr,
+            )
+            return True
+        else:
+            print(
+                printer.error("  ✗ venv created but Python executable not found."),
+                file=sys.stderr,
+            )
+            return False
+
+    except Exception as e:
+        print(
+            printer.error(f"  ✗ Failed to create venv: {e}"),
+            file=sys.stderr,
+        )
+        return False
 
 
 def _print_progress(
@@ -128,6 +321,25 @@ def main(args: Optional[List[str]] = None) -> int:
     target = Path(parsed.directory).resolve()
 
     try:
+        # ── Step 0: Init virtual environment (if requested) ─────────────
+        venv_python = None
+        if parsed.init_env:
+            print(
+                printer.header("\n🐍 PyReqScan — Setting up virtual environment...\n"),
+                file=sys.stderr,
+            )
+
+            env_dir = target / parsed.env_path
+            success = _create_venv(env_dir, printer)
+            if not success:
+                return 1
+
+            venv_python = _get_venv_python(env_dir)
+
+            if not parsed.install:
+                # If only --init-env was passed (without --install), we stop here.
+                return 0
+
         # ── Step 1: Scan ────────────────────────────────────────────────
         print(printer.header("\n📦 PyReqScan — Scanning for imports...\n"), file=sys.stderr)
 
@@ -227,9 +439,62 @@ def main(args: Optional[List[str]] = None) -> int:
 
         print(
             f"\n{printer.success('✅ Generated')} {printer.filepath(str(output_path))} "
-            f"with {printer.info(str(len(third_party)))} dependencies\n",
+            f"with {printer.info(str(len(third_party)))} dependencies",
             file=sys.stderr,
         )
+
+        # ── Step 4: Auto-install ────────────────────────────────────────
+        if parsed.install:
+            print(
+                printer.header("\n📥 Installing packages...\n"),
+                file=sys.stderr,
+            )
+
+            # Use venv python if --init-env was used, otherwise system python
+            python_exe = str(venv_python) if venv_python else sys.executable
+            install_cmd = [
+                python_exe, "-m", "pip", "install", "-r", str(output_path),
+            ]
+
+            try:
+                result = subprocess.run(
+                    install_cmd,
+                    check=False,
+                    capture_output=False,
+                )
+
+                if result.returncode == 0:
+                    print(
+                        f"\n{printer.success('✅ All packages installed successfully!')}",
+                        file=sys.stderr,
+                    )
+                    if venv_python:
+                        activate_cmd = _get_activation_command(
+                            target / parsed.env_path
+                        )
+                        print(
+                            f"\n  {printer.header('Activate your environment:')}\n"
+                            f"    {printer.info(activate_cmd)}\n",
+                            file=sys.stderr,
+                        )
+                else:
+                    print(
+                        printer.error(
+                            f"\n❌ pip install failed (exit code {result.returncode}). "
+                            f"Run manually: pip install -r {output_path}\n"
+                        ),
+                        file=sys.stderr,
+                    )
+                    return result.returncode
+            except OSError as e:
+                print(
+                    printer.error(f"\n❌ Could not run pip: {e}\n"),
+                    file=sys.stderr,
+                )
+                return 1
+        else:
+            print("", file=sys.stderr)
+
         return 0
 
     except FileNotFoundError as e:

@@ -149,10 +149,43 @@ def _is_relative_import(node: ast.AST) -> bool:
 
 
 def _is_local_package(module_name: str, root: Path) -> bool:
-    """Check if a module corresponds to a local package in the project."""
-    potential_dir = root / module_name
-    potential_file = root / f"{module_name}.py"
-    return potential_dir.is_dir() or potential_file.is_file()
+    """
+    Check if a module corresponds to a local package in the project.
+
+    Checks:
+        1. root/module_name/ or root/module_name.py (flat layout)
+        2. root/src/module_name/ or root/src/module_name.py (src layout)
+        3. pyproject.toml [project] name match
+    """
+    # Flat layout
+    if (root / module_name).is_dir() or (root / f"{module_name}.py").is_file():
+        return True
+
+    # src layout (e.g., src/pyreqscan/)
+    src_dir = root / "src"
+    if src_dir.is_dir():
+        if (src_dir / module_name).is_dir() or (src_dir / f"{module_name}.py").is_file():
+            return True
+
+    # Check pyproject.toml project name
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        try:
+            content = pyproject.read_text(encoding="utf-8")
+            for line in content.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("name") and "=" in stripped:
+                    # Extract: name = "pyreqscan"
+                    val = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+                    # Package name may use hyphens, import uses underscores
+                    normalized = val.replace("-", "_").lower()
+                    if module_name.lower() == normalized:
+                        return True
+                    break  # Only check the first name = line
+        except (OSError, UnicodeDecodeError):
+            pass
+
+    return False
 
 
 def _resolve_pypi_name(module_name: str) -> str:

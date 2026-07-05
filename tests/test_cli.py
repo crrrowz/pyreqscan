@@ -4,55 +4,71 @@ Integration tests for the CLI module.
 
 from pathlib import Path
 
+import pytest
+
 from pyreqscan.cli import main, parse_args
 
 
 class TestParseArgs:
     """Tests for argument parsing."""
 
-    def test_default_directory(self) -> None:
-        args = parse_args([])
-        assert args.directory == "."
+    def test_bare_command_shows_help(self) -> None:
+        """Running pyreqscan with no args should exit with 0 (help)."""
+        with pytest.raises(SystemExit) as exc_info:
+            parse_args([])
+        assert exc_info.value.code == 0
 
     def test_custom_directory(self) -> None:
         args = parse_args(["/some/path"])
         assert args.directory == "/some/path"
 
     def test_output_option(self) -> None:
-        args = parse_args(["-o", "deps.txt"])
+        args = parse_args([".", "-o", "deps.txt"])
         assert args.output == "deps.txt"
 
     def test_pin_style(self) -> None:
-        args = parse_args(["--pin", "exact"])
+        args = parse_args([".", "--pin", "exact"])
         assert args.pin == "exact"
 
     def test_no_version(self) -> None:
-        args = parse_args(["--no-version"])
+        args = parse_args([".", "--no-version"])
         assert args.no_version is True
 
     def test_dry_run(self) -> None:
-        args = parse_args(["--dry-run"])
+        args = parse_args([".", "--dry-run"])
         assert args.dry_run is True
 
     def test_no_header(self) -> None:
-        args = parse_args(["--no-header"])
+        args = parse_args([".", "--no-header"])
         assert args.no_header is True
 
     def test_no_backup(self) -> None:
-        args = parse_args(["--no-backup"])
+        args = parse_args([".", "--no-backup"])
         assert args.no_backup is True
 
     def test_include_stdlib(self) -> None:
-        args = parse_args(["--include-stdlib"])
+        args = parse_args([".", "--include-stdlib"])
         assert args.include_stdlib is True
 
     def test_no_color(self) -> None:
-        args = parse_args(["--no-color"])
+        args = parse_args([".", "--no-color"])
         assert args.no_color is True
 
     def test_verbose(self) -> None:
-        args = parse_args(["-v"])
+        args = parse_args([".", "-v"])
         assert args.verbose is True
+
+    def test_install(self) -> None:
+        args = parse_args([".", "--install"])
+        assert args.install is True
+
+    def test_init_env(self) -> None:
+        args = parse_args([".", "--init-env"])
+        assert args.init_env is True
+
+    def test_env_path(self) -> None:
+        args = parse_args([".", "--env-path", "myenv"])
+        assert args.env_path == "myenv"
 
 
 class TestMain:
@@ -93,3 +109,15 @@ class TestMain:
         assert output.exists()
         content = output.read_text()
         assert "requests" in content.lower()
+
+    def test_init_env_creates_venv(self, temp_project: Path) -> None:
+        """Test that --init-env creates a .venv directory."""
+        exit_code = main([
+            str(temp_project),
+            "--init-env",
+            "--no-version",
+            "--no-color",
+            "--no-backup",
+        ])
+        assert exit_code == 0
+        assert (temp_project / ".venv").exists()

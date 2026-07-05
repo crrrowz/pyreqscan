@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyreqscan"
-version = "1.0.0"
+version = "1.0.1"
 description = "A smart CLI tool that scans Python projects for imports and auto-generates requirements.txt with latest PyPI versions"
 readme = "README.md"
 license = "MIT"

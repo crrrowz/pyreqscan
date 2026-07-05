@@ -10,7 +10,7 @@ from pyreqscan.scanner import scan_directory, scan_file
 from pyreqscan.resolver import resolve_package_version
 from pyreqscan.generator import generate_requirements
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __author__ = "PyReqScan Contributors"
 
 __all__ = [

@@ -450,8 +450,24 @@ def main(args: Optional[List[str]] = None) -> int:
                 file=sys.stderr,
             )
 
-            # Use venv python if --init-env was used, otherwise system python
-            python_exe = str(venv_python) if venv_python else sys.executable
+            # Determine which Python executable to use for pip
+            if venv_python:
+                # We just created a venv with --init-env
+                python_exe = str(venv_python)
+            else:
+                # Check if we are currently inside an activated virtual environment
+                import os
+                virtual_env = os.environ.get("VIRTUAL_ENV")
+                if virtual_env:
+                    venv_path = Path(virtual_env)
+                    if sys.platform == "win32":
+                        python_exe = str(venv_path / "Scripts" / "python.exe")
+                    else:
+                        python_exe = str(venv_path / "bin" / "python")
+                else:
+                    # Fallback to the Python that is running pyreqscan
+                    python_exe = sys.executable
+
             install_cmd = [
                 python_exe, "-m", "pip", "install", "-r", str(output_path),
             ]

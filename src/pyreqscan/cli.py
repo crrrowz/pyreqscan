@@ -195,25 +195,25 @@ def _setup_vscode_env(project_root: Path, env_name: str, printer: ColorPrinter) 
     """Create .vscode/settings.json to auto-activate in VS Code."""
     vscode_dir = project_root / ".vscode"
     vscode_dir.mkdir(exist_ok=True)
-    
+
     settings_file = vscode_dir / "settings.json"
     settings = {}
-    
+
     if settings_file.exists():
         try:
             settings = json.loads(settings_file.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             pass
-            
+
     # Set the Python interpreter path based on OS
     if sys.platform == "win32":
         python_path = f"${{workspaceFolder}}/{env_name}/Scripts/python.exe"
     else:
         python_path = f"${{workspaceFolder}}/{env_name}/bin/python"
-        
+
     settings["python.defaultInterpreterPath"] = python_path
     settings["python.terminal.activateEnvironment"] = True
-    
+
     settings_file.write_text(json.dumps(settings, indent=4), encoding="utf-8")
     print(
         f"  {printer.success('✓')} Configured VS Code auto-activation (.vscode/settings.json)",
@@ -240,10 +240,10 @@ def _create_venv(env_dir: Path, printer: ColorPrinter) -> bool:
                 f"{printer.filepath(str(env_dir))}",
                 file=sys.stderr,
             )
-            
+
             # Setup VS Code auto-activation even if it exists
             _setup_vscode_env(env_dir.parent, env_dir.name, printer)
-            
+
             # Show activation command
             activate_cmd = _get_activation_command(env_dir)
             print(
@@ -267,7 +267,7 @@ def _create_venv(env_dir: Path, printer: ColorPrinter) -> bool:
                 f"  {printer.success('✓')} Virtual environment created successfully!",
                 file=sys.stderr,
             )
-            
+
             # Setup VS Code auto-activation
             _setup_vscode_env(env_dir.parent, env_dir.name, printer)
 

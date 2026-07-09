@@ -6,7 +6,6 @@ for each discovered third-party package.
 """
 
 import re
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple

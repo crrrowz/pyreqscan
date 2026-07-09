@@ -4,8 +4,6 @@ Unit tests for the resolver module.
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from pyreqscan.resolver import (
     PackageVersion,
     _is_stable_version,
@@ -133,7 +131,7 @@ class TestResolveMultiple:
         )
 
         calls: list = []
-        results = resolve_multiple(
+        resolve_multiple(
             ["pkg1", "pkg2"],
             on_progress=lambda pkg, res, cur, tot: calls.append(cur),
         )

@@ -98,7 +98,7 @@ def generate_requirements(
             seen[key] = version
 
     # Convert back to list
-    unique_requirements = [(name, version) for name, version in seen.items()]
+    unique_requirements = list(seen.items())
 
     if sort:
         unique_requirements.sort(key=lambda x: x[0].lower())

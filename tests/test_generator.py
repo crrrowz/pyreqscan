@@ -4,8 +4,6 @@ Unit tests for the generator module.
 
 from pathlib import Path
 
-import pytest
-
 from pyreqscan.generator import (
     _format_requirement_line,
     generate_requirements,
@@ -91,7 +89,7 @@ class TestGenerateRequirements:
         result = self._make_scan_result()
         content = generate_requirements(result, pin_style="none", header=False)
 
-        lines = [l.strip() for l in content.strip().split("\n") if l.strip()]
+        lines = [line.strip() for line in content.strip().split("\n") if line.strip()]
         assert lines == sorted(lines, key=str.lower)
 
     def test_empty_result(self) -> None:
@@ -107,7 +105,7 @@ class TestGenerateRequirements:
             is_stdlib=False, pypi_name="PyYAML",
         )
         content = generate_requirements(result, pin_style="none", header=False)
-        lines = [l for l in content.strip().split("\n") if l.strip()]
+        lines = [line for line in content.strip().split("\n") if line.strip()]
         assert len(lines) == 1
 
 

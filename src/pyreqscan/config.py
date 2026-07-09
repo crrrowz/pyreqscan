@@ -34,7 +34,7 @@ def get_stdlib_modules() -> Set[str]:
 
     # Strategy 2: Use stdlib-list package (covers Python 3.8, 3.9)
     try:
-        from stdlib_list import stdlib_list  # type: ignore[import-untyped]
+        from stdlib_list import stdlib_list  # type: ignore[import-untyped,import-not-found]
         version = f"{sys.version_info.major}.{sys.version_info.minor}"
         return set(stdlib_list(version))
     except ImportError:
@@ -42,7 +42,7 @@ def get_stdlib_modules() -> Set[str]:
 
     # Strategy 3: Minimal fallback for common stdlib modules
     # Only needed for Python < 3.10 without stdlib-list installed
-    return _MINIMAL_STDLIB_FALLBACK.copy()
+    return set(_MINIMAL_STDLIB_FALLBACK)
 
 
 # Minimal fallback — only the most commonly imported stdlib modules.

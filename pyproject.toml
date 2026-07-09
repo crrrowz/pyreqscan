@@ -81,6 +81,9 @@ ignore = [
     "E501",   # line too long (handled by formatter)
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["pyreqscan"]
+
 [tool.mypy]
 python_version = "3.9"
 warn_return_any = true

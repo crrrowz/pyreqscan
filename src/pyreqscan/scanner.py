@@ -16,7 +16,6 @@ from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
 from pyreqscan.config import IMPORT_TO_PYPI, SCAN_EXCLUSIONS, get_stdlib_modules
 
-
 # Cache the stdlib set once at import time
 _STDLIB_CACHE: Optional[Set[str]] = None
 
